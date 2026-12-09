@@ -138,6 +138,9 @@ class Statistics:
     _lock: threading.Lock = field(
         default_factory=threading.Lock, repr=False, metadata=dict(static=True)
     )
+    # Statistics of the code traced inside each `scope(name)`, by name (last: keeps the positional
+    # order of the fields above)
+    scoped: dict[str, "Statistics"] = field(default_factory=dict)
 
     def print_suggestions(self, cfg):
         self.allocation.print_suggestions(cfg)
@@ -154,6 +157,23 @@ class Statistics:
 # That's why we simply set a single global variable
 # _current_statistics = ContextVar("_current_ctx", default=None)
 _current_statistics = None
+_current_scope = None
+
+@contextmanager
+def scope(name: str) -> Iterator[None]:
+    """Record the statistics of everything traced inside into ``Statistics.scoped[name]``.
+
+    Separates the allocation statistics of different users of jztree in one program (e.g. a
+    friends-of-friends search and an FMM force), which would otherwise share one maximum per
+    quantity. Applied at trace time, like :func:`statistics`: wrap the call that traces the code
+    (inside a jitted function, the call in its body). The innermost scope wins.
+    """
+    global _current_scope
+    previous, _current_scope = _current_scope, name
+    try:
+        yield
+    finally:
+        _current_scope = previous
 
 def get_stats_context(key: str | None = None) -> Statistics | Any:
     stats = _current_statistics
@@ -166,12 +186,20 @@ def get_stats_context(key: str | None = None) -> Statistics | Any:
         return stats
 
 def stats_callback(key, f: Callable, *args, **kwargs):
-    if get_stats_context() is None: return
+    stats = get_stats_context()
+    if stats is None: return
+    name = _current_scope  # trace time: the scope of the code being traced
+    if name is not None:
+        # created at trace time, so that every rank has the same scopes
+        stats.scoped.setdefault(name, Statistics())
 
     def f_with_lock(*args, **kwargs):
         stats = get_stats_context()
-        sub_stats = get_stats_context(key)
-        if stats is None or sub_stats is None:
+        if stats is None:
+            return
+        target = stats if name is None else stats.scoped.get(name)
+        sub_stats = getattr(target, key, None) if target is not None else None
+        if sub_stats is None:
             return
         with stats._lock:
             f(sub_stats, *args, **kwargs)

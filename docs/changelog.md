@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+* **Addition:** `jztree.stats.scope(name)` records the statistics of the code traced inside it
+  into `Statistics.scoped[name]`, so that several users of jztree in one program (e.g. a
+  friends-of-friends search and an FMM force) get separate allocation statistics instead of one
+  shared maximum. Without a scope nothing changes.
+
 ## Version 1.2.1
 
 Python-only update; compatible with the existing `jztree-cu12==1.2.0` and

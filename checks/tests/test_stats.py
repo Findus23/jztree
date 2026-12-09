@@ -26,3 +26,26 @@ class AllocationSuggestionTests(unittest.TestCase):
         text = out.getvalue()
         self.assertNotIn('Could decrease alloc_fac_nodes', text)
         self.assertIn('alloc_fac_comm_nodes: 1.00', text)
+
+
+class ScopeTests(unittest.TestCase):
+    def test_scoped_statistics(self):
+        import jax
+        import jax.numpy as jnp
+        from jztree.stats import scope, statistics, stats_callback
+
+        def record(nfilled):
+            stats_callback("allocation", AllocStats.record_filled_nodes, nfilled, 100)
+
+        def f(a, b):
+            record(a)
+            with scope("fmm"):
+                record(b)
+            return a
+
+        with statistics() as st:
+            jax.jit(f)(jnp.int32(10), jnp.int32(50)).block_until_ready()
+            jax.effects_barrier()
+        self.assertAlmostEqual(st.allocation.max_node_frac, 0.1)
+        self.assertEqual(list(st.scoped), ["fmm"])
+        self.assertAlmostEqual(st.scoped["fmm"].allocation.max_node_frac, 0.5)
