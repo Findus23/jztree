@@ -103,7 +103,7 @@ class AllocStats:
             alloc_fac_distr_links = getattr(cfg, "alloc_fac_distr_links", None)
             msg = f"Filled at most {self.max_links_frac*100.:.2g}% of cross-task link data."
             if alloc_fac_distr_links is not None:
-                msg += (f" Could decrease alloc_fac_distr_links at most from {alloc_fac_distr_links} to"
+                msg += (f" Could decrease alloc_fac_distr_links at most from {alloc_fac_distr_links} to "
                         f"{alloc_fac_distr_links*self.max_links_frac:.2g}")
             print(msg)
         if self.max_reg_frac_leaf is not None:
